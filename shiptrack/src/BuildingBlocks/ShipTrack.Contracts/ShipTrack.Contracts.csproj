@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Integration events and shared constants exchanged between ShipTrack services.</Description>
+  </PropertyGroup>
+</Project>

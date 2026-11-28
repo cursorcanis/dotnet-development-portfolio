@@ -1,0 +1,31 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+coverage*/
+artifacts/
+
+# Node / frontends
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+
+# Secrets & local config
+.env
+!.env.example
+appsettings.*.local.json
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Load-test output
+deploy/load/results/

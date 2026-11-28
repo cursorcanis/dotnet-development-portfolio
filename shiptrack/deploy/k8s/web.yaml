@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web-react }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: web-react } }
+  template:
+    metadata: { labels: { app: web-react } }
+    spec:
+      containers:
+        - name: web
+          image: shiptrack/web-react
+          env: [{ name: GATEWAY_UPSTREAM, value: "http://gateway:8080" }]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 10m, memory: 16Mi } }
+          readinessProbe: { httpGet: { path: /, port: 80 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: web-react }
+spec: { selector: { app: web-react }, ports: [{ port: 80 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web-angular }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: web-angular } }
+  template:
+    metadata: { labels: { app: web-angular } }
+    spec:
+      containers:
+        - name: web
+          image: shiptrack/web-angular
+          env: [{ name: GATEWAY_UPSTREAM, value: "http://gateway:8080" }]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 10m, memory: 16Mi } }
+          readinessProbe: { httpGet: { path: /, port: 80 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: web-angular }
+spec: { selector: { app: web-angular }, ports: [{ port: 80 }] }

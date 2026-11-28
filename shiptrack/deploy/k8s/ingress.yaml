@@ -1,0 +1,23 @@
+# NGINX Ingress Controller. *.localtest.me resolves to 127.0.0.1, so no hosts-file edits are needed locally.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shiptrack
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600" # SignalR WebSockets
+    nginx.ingress.kubernetes.io/affinity: cookie
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shiptrack.localtest.me
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: web-react, port: { number: 80 } } } }
+    - host: angular.shiptrack.localtest.me
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: web-angular, port: { number: 80 } } } }
+    - host: api.shiptrack.localtest.me
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: gateway, port: { number: 8080 } } } }

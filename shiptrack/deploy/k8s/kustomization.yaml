@@ -1,0 +1,45 @@
+# On-prem / any-cloud Kubernetes deployment (kind, k3s, AKS, EKS, GKE).
+#   kind create cluster --name shiptrack
+#   kubectl apply -k deploy/k8s
+#   kubectl -n shiptrack port-forward svc/web-react 3000:80
+#
+# For AWS EKS swap infrastructure.yaml for managed services
+# (RDS SQL Server, DocumentDB, ElastiCache, Amazon MQ for RabbitMQ) and point the ConfigMap at them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shiptrack
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: shiptrack
+
+resources:
+  - namespace.yaml
+  - config.yaml
+  - infrastructure.yaml
+  - services.yaml
+  - web.yaml
+  - ingress.yaml
+
+images:
+  - name: shiptrack/identity
+    newName: ghcr.io/cursorcanis/shiptrack-identity
+    newTag: latest
+  - name: shiptrack/orders
+    newName: ghcr.io/cursorcanis/shiptrack-orders
+    newTag: latest
+  - name: shiptrack/tracking
+    newName: ghcr.io/cursorcanis/shiptrack-tracking
+    newTag: latest
+  - name: shiptrack/notifications
+    newName: ghcr.io/cursorcanis/shiptrack-notifications
+    newTag: latest
+  - name: shiptrack/gateway
+    newName: ghcr.io/cursorcanis/shiptrack-gateway
+    newTag: latest
+  - name: shiptrack/web-react
+    newName: ghcr.io/cursorcanis/shiptrack-web-react
+    newTag: latest
+  - name: shiptrack/web-angular
+    newName: ghcr.io/cursorcanis/shiptrack-web-angular
+    newTag: latest

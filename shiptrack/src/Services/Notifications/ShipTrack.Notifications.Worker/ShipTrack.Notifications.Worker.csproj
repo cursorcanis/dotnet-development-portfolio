@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>Event-driven worker: consumes order events from RabbitMQ and sends customer emails over SMTP.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.ServiceDefaults\ShipTrack.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.Messaging\ShipTrack.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShipTrack.Notifications.UnitTests" />
+  </ItemGroup>
+</Project>
