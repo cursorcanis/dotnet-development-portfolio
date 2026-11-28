@@ -1,0 +1,126 @@
+# Azure DevOps equivalent of .github/workflows/shiptrack-ci.yml + the deploy workflow.
+# Create a pipeline in Azure DevOps pointing at this file. Required:
+#   - Service connection (Azure Resource Manager, workload identity federation) named "shiptrack-azure"
+#   - Docker registry service connection named "shiptrack-acr" (or switch to GHCR)
+#   - Variable group "shiptrack-secrets" with SQL_ADMIN_PASSWORD and JWT_SIGNING_KEY (secret)
+#   - Environment "shiptrack-dev" (add an approval check for gated deploys)
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [shiptrack/*]
+
+pr:
+  paths:
+    include: [shiptrack/*]
+
+variables:
+  - group: shiptrack-secrets
+  - name: buildConfiguration
+    value: Release
+  - name: workDir
+    value: $(Build.SourcesDirectory)/shiptrack
+  - name: registry
+    value: shiptrackacr.azurecr.io
+
+stages:
+  - stage: Build
+    displayName: Build & test
+    jobs:
+      - job: Backend
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              useGlobalJson: true
+              workingDirectory: $(workDir)
+          - script: dotnet build ShipTrack.slnx -c $(buildConfiguration) -warnaserror
+            workingDirectory: $(workDir)
+            displayName: Build
+          - script: >
+              dotnet test --solution ShipTrack.slnx --no-build -c $(buildConfiguration) --
+              --ignore-exit-code 8 --report-xunit-trx --results-directory $(Agent.TempDirectory)/TestResults
+            workingDirectory: $(workDir)
+            displayName: Unit + integration tests (Docker available on Microsoft-hosted Ubuntu agents)
+          - task: PublishTestResults@2
+            condition: always()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: $(Agent.TempDirectory)/TestResults/**/*.trx
+
+      - job: Frontends
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          matrix:
+            react:
+              app: react
+              testCmd: npm test
+              buildCmd: npm run build
+            angular:
+              app: angular
+              testCmd: npx ng test --watch=false
+              buildCmd: npx ng build --configuration production
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: 24.x
+          - script: npm ci && $(testCmd) && $(buildCmd)
+            workingDirectory: $(workDir)/web/$(app)
+            displayName: Install, test, build $(app)
+
+  - stage: Images
+    displayName: Container images
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Push
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          matrix:
+            identity: { name: identity, project: src/Services/Identity/ShipTrack.Identity.Api/ShipTrack.Identity.Api.csproj, assembly: ShipTrack.Identity.Api }
+            orders: { name: orders, project: src/Services/Orders/ShipTrack.Orders.Api/ShipTrack.Orders.Api.csproj, assembly: ShipTrack.Orders.Api }
+            tracking: { name: tracking, project: src/Services/Tracking/ShipTrack.Tracking.Api/ShipTrack.Tracking.Api.csproj, assembly: ShipTrack.Tracking.Api }
+            notifications: { name: notifications, project: src/Services/Notifications/ShipTrack.Notifications.Worker/ShipTrack.Notifications.Worker.csproj, assembly: ShipTrack.Notifications.Worker }
+            gateway: { name: gateway, project: src/Gateway/ShipTrack.Gateway/ShipTrack.Gateway.csproj, assembly: ShipTrack.Gateway }
+        steps:
+          - task: Docker@2
+            inputs:
+              containerRegistry: shiptrack-acr
+              repository: shiptrack-$(name)
+              command: buildAndPush
+              Dockerfile: $(workDir)/deploy/docker/dotnet.Dockerfile
+              buildContext: $(workDir)
+              arguments: --build-arg PROJECT=$(project) --build-arg ASSEMBLY=$(assembly)
+              tags: |
+                $(Build.SourceVersion)
+                latest
+
+  - stage: DeployDev
+    displayName: Deploy to dev
+    dependsOn: Images
+    jobs:
+      - deployment: Bicep
+        environment: shiptrack-dev
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: shiptrack-azure
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az deployment group create \
+                        --resource-group rg-shiptrack-dev \
+                        --template-file shiptrack/deploy/azure/main.bicep \
+                        --parameters shiptrack/deploy/azure/main.dev.bicepparam \
+                        --parameters imageTag=$(Build.SourceVersion) containerRegistry=$(registry) \
+                                     sqlAdminPassword="$(SQL_ADMIN_PASSWORD)" jwtSigningKey="$(JWT_SIGNING_KEY)"

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Selects the MassTransit transport from configuration: RabbitMQ (local), Azure Service Bus (cloud) or in-memory (tests).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MassTransit.RabbitMQ" />
+    <PackageReference Include="MassTransit.Azure.ServiceBus.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ShipTrack.Contracts\ShipTrack.Contracts.csproj" />
+  </ItemGroup>
+</Project>

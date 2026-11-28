@@ -1,0 +1,205 @@
+# ShipTrack local stack: everything runs on your machine, no cloud account needed.
+#   cp .env.example .env
+#   docker compose up -d --build
+# React UI            http://localhost:3000
+# Angular UI          http://localhost:4200
+# API gateway         http://localhost:8080/api/status
+# API docs (Scalar)   http://localhost:5101/scalar  5102/scalar  5103/scalar
+# Traces/logs/metrics http://localhost:18888   (Aspire dashboard)
+# Email inbox         http://localhost:8025    (Mailpit)
+# RabbitMQ console    http://localhost:15672   (shiptrack / shiptrack)
+
+name: shiptrack
+
+x-dotnet-env: &dotnet-env
+  ASPNETCORE_ENVIRONMENT: Development
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:?copy .env.example to .env}
+  ConnectionStrings__RabbitMq: amqp://shiptrack:shiptrack@rabbitmq:5672
+
+x-dotnet-health: &dotnet-health
+  test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/live"]
+  interval: 10s
+  timeout: 3s
+  retries: 10
+  start_period: 20s
+
+services:
+  # ---------- Infrastructure ----------
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?copy .env.example to .env}
+      MSSQL_PID: Developer
+    ports: ["1433:1433"]
+    volumes: [sqlserver-data:/var/opt/mssql]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  mongo:
+    image: mongo:8.0
+    ports: ["27017:27017"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: shiptrack
+      RABBITMQ_DEFAULT_PASS: shiptrack
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["8025:8025", "1025:1025"]
+
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    environment:
+      DASHBOARD__FRONTEND__AUTHMODE: Unsecured
+      DASHBOARD__OTLP__AUTHMODE: Unsecured
+    ports: ["18888:18888"]
+
+  # ---------- ShipTrack services ----------
+  identity:
+    build:
+      context: .
+      dockerfile: deploy/docker/dotnet.Dockerfile
+      args:
+        PROJECT: src/Services/Identity/ShipTrack.Identity.Api/ShipTrack.Identity.Api.csproj
+        ASSEMBLY: ShipTrack.Identity.Api
+    image: shiptrack/identity:local
+    environment:
+      <<: *dotnet-env
+      OTEL_SERVICE_NAME: identity
+      ConnectionStrings__IdentityDb: Server=sqlserver,1433;Database=ShipTrackIdentity;User Id=sa;Password=${SQL_SA_PASSWORD:?copy .env.example to .env};TrustServerCertificate=True
+      Seed__DemoPassword: ${DEMO_PASSWORD:?copy .env.example to .env}
+      GitHub__ClientId: ${GITHUB_CLIENT_ID:-}
+      GitHub__ClientSecret: ${GITHUB_CLIENT_SECRET:-}
+    ports: ["5101:8080"]
+    depends_on:
+      sqlserver: { condition: service_healthy }
+    healthcheck: *dotnet-health
+
+  orders:
+    build:
+      context: .
+      dockerfile: deploy/docker/dotnet.Dockerfile
+      args:
+        PROJECT: src/Services/Orders/ShipTrack.Orders.Api/ShipTrack.Orders.Api.csproj
+        ASSEMBLY: ShipTrack.Orders.Api
+    image: shiptrack/orders:local
+    environment:
+      <<: *dotnet-env
+      OTEL_SERVICE_NAME: orders
+      ConnectionStrings__OrdersDb: Server=sqlserver,1433;Database=ShipTrackOrders;User Id=sa;Password=${SQL_SA_PASSWORD:?copy .env.example to .env};TrustServerCertificate=True
+      ConnectionStrings__Redis: redis:6379
+    ports: ["5102:8080"]
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck: *dotnet-health
+
+  tracking:
+    build:
+      context: .
+      dockerfile: deploy/docker/dotnet.Dockerfile
+      args:
+        PROJECT: src/Services/Tracking/ShipTrack.Tracking.Api/ShipTrack.Tracking.Api.csproj
+        ASSEMBLY: ShipTrack.Tracking.Api
+    image: shiptrack/tracking:local
+    environment:
+      <<: *dotnet-env
+      OTEL_SERVICE_NAME: tracking
+      ConnectionStrings__TrackingDb: mongodb://mongo:27017/shiptrack-tracking
+      Integrations__Offline: ${INTEGRATIONS_OFFLINE:-false}
+    ports: ["5103:8080"]
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck: *dotnet-health
+
+  notifications:
+    build:
+      context: .
+      dockerfile: deploy/docker/dotnet.Dockerfile
+      args:
+        PROJECT: src/Services/Notifications/ShipTrack.Notifications.Worker/ShipTrack.Notifications.Worker.csproj
+        ASSEMBLY: ShipTrack.Notifications.Worker
+    image: shiptrack/notifications:local
+    environment:
+      <<: *dotnet-env
+      OTEL_SERVICE_NAME: notifications
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Notifications__TrackingBaseUrl: http://localhost:3000
+    ports: ["5104:8080"]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    healthcheck: *dotnet-health
+
+  gateway:
+    build:
+      context: .
+      dockerfile: deploy/docker/dotnet.Dockerfile
+      args:
+        PROJECT: src/Gateway/ShipTrack.Gateway/ShipTrack.Gateway.csproj
+        ASSEMBLY: ShipTrack.Gateway
+    image: shiptrack/gateway:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+      OTEL_SERVICE_NAME: gateway
+      ReverseProxy__Clusters__identity__Destinations__d1__Address: http://identity:8080
+      ReverseProxy__Clusters__orders__Destinations__d1__Address: http://orders:8080
+      ReverseProxy__Clusters__tracking__Destinations__d1__Address: http://tracking:8080
+      HealthTargets__identity: http://identity:8080
+      HealthTargets__orders: http://orders:8080
+      HealthTargets__tracking: http://tracking:8080
+      HealthTargets__notifications: http://notifications:8080
+    ports: ["8080:8080"]
+    depends_on: [identity, orders, tracking]
+    healthcheck: *dotnet-health
+
+  # ---------- Frontends (nginx serves the SPA and proxies /api + /hubs to the gateway) ----------
+  web-react:
+    build:
+      context: web/react
+    image: shiptrack/web-react:local
+    ports: ["3000:80"]
+    depends_on: [gateway]
+
+  web-angular:
+    build:
+      context: web/angular
+    image: shiptrack/web-angular:local
+    ports: ["4200:80"]
+    depends_on: [gateway]
+
+volumes:
+  sqlserver-data:
+  mongo-data:

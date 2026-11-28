@@ -1,0 +1,54 @@
+# Runnable API walkthrough (VS Code REST Client, Visual Studio or Rider). Start the stack first: docker compose up -d
+@gateway = http://localhost:8080
+
+### 1. Log in as the seeded dispatcher
+# @name login
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "dispatcher@shiptrack.local", "password": "Passw0rd!" }
+
+###
+@token = {{login.response.body.$.accessToken}}
+
+### 2. Price quote (anonymous)
+POST {{gateway}}/api/orders/quote
+Content-Type: application/json
+
+{ "serviceLevel": "Express", "weightKg": 3.5 }
+
+### 3. Book a shipment
+# @name create
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "origin": { "line1": "55 Trinity Ave SW", "city": "Atlanta", "postalCode": "30303", "country": "USA" },
+  "destination": { "line1": "1 Ferry Building", "city": "San Francisco", "postalCode": "94111", "country": "USA" },
+  "serviceLevel": "Standard",
+  "items": [ { "description": "Vinyl records", "quantity": 3, "weightKg": 0.4 } ]
+}
+
+###
+@orderId = {{create.response.body.$.id}}
+@tracking = {{create.response.body.$.trackingNumber}}
+@etag = {{create.response.body.$.eTag}}
+
+### 4. Advance the lifecycle (optimistic concurrency via If-Match)
+PATCH {{gateway}}/api/orders/{{orderId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+If-Match: "{{etag}}"
+
+{ "status": "PickedUp", "note": "Collected at front desk" }
+
+### 5. Public tracking view (MongoDB, enriched by geocoding + weather)
+GET {{gateway}}/api/tracking/{{tracking}}
+
+### 6. Paged, filtered list (served from HybridCache/Redis on repeat calls)
+GET {{gateway}}/api/orders?status=PickedUp&page=1&pageSize=5
+Authorization: Bearer {{token}}
+
+### 7. Aggregated health of every service
+GET {{gateway}}/api/status

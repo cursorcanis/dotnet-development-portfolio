@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>Order booking and lifecycle. SQL Server + EF Core, Redis-backed HybridCache, transactional outbox to RabbitMQ.</Description>
+    <UserSecretsId>shiptrack-orders</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.Redis" />
+    <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
+    <PackageReference Include="MassTransit.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.ServiceDefaults\ShipTrack.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.Messaging\ShipTrack.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShipTrack.Orders.UnitTests" />
+    <InternalsVisibleTo Include="ShipTrack.Orders.IntegrationTests" />
+  </ItemGroup>
+</Project>

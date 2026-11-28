@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/ShipTrack.Contracts/ShipTrack.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/ShipTrack.Messaging/ShipTrack.Messaging.csproj" />
+    <Project Path="src/BuildingBlocks/ShipTrack.ServiceDefaults/ShipTrack.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/Gateway/">
+    <Project Path="src/Gateway/ShipTrack.Gateway/ShipTrack.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/Services/">
+    <Project Path="src/Services/Identity/ShipTrack.Identity.Api/ShipTrack.Identity.Api.csproj" />
+    <Project Path="src/Services/Notifications/ShipTrack.Notifications.Worker/ShipTrack.Notifications.Worker.csproj" />
+    <Project Path="src/Services/Orders/ShipTrack.Orders.Api/ShipTrack.Orders.Api.csproj" />
+    <Project Path="src/Services/Tracking/ShipTrack.Tracking.Api/ShipTrack.Tracking.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShipTrack.Identity.UnitTests/ShipTrack.Identity.UnitTests.csproj" />
+    <Project Path="tests/ShipTrack.Notifications.UnitTests/ShipTrack.Notifications.UnitTests.csproj" />
+    <Project Path="tests/ShipTrack.Orders.IntegrationTests/ShipTrack.Orders.IntegrationTests.csproj" />
+    <Project Path="tests/ShipTrack.Orders.UnitTests/ShipTrack.Orders.UnitTests.csproj" />
+    <Project Path="tests/ShipTrack.Tracking.UnitTests/ShipTrack.Tracking.UnitTests.csproj" />
+  </Folder>
+</Solution>

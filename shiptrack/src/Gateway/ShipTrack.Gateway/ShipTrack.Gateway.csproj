@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>Single public entry point: YARP reverse proxy, CORS, rate limiting, aggregated health.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\ShipTrack.ServiceDefaults\ShipTrack.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

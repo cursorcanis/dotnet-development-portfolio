@@ -1,0 +1,76 @@
+# Manual deployment to Azure Container Apps. Nothing runs (or costs money) until you trigger it.
+#
+# One-time setup (see shiptrack/docs/deploy-azure.md):
+#   1. Create a resource group and an Entra ID app registration with a federated credential for this repo (OIDC, no secrets).
+#   2. Add repository variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP
+#   3. Add repository secrets:   SQL_ADMIN_PASSWORD, JWT_SIGNING_KEY
+name: shiptrack-deploy-azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      imageTag:
+        description: Image tag to deploy (git SHA from a green CI run on main, or "latest")
+        required: true
+        default: latest
+
+permissions:
+  id-token: write # OIDC token for azure/login
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: What-if (preview changes)
+        uses: azure/cli@v2
+        with:
+          inlineScript: |
+            az deployment group what-if \
+              --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+              --template-file shiptrack/deploy/azure/main.bicep \
+              --parameters shiptrack/deploy/azure/main.${{ inputs.environment }}.bicepparam \
+              --parameters imageTag=${{ inputs.imageTag }} \
+                           containerRegistry=ghcr.io/${{ github.repository_owner }} \
+                           sqlAdminPassword='${{ secrets.SQL_ADMIN_PASSWORD }}' \
+                           jwtSigningKey='${{ secrets.JWT_SIGNING_KEY }}'
+
+      - name: Deploy Bicep
+        uses: azure/cli@v2
+        with:
+          inlineScript: |
+            az deployment group create \
+              --name shiptrack-${{ github.run_number }} \
+              --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+              --template-file shiptrack/deploy/azure/main.bicep \
+              --parameters shiptrack/deploy/azure/main.${{ inputs.environment }}.bicepparam \
+              --parameters imageTag=${{ inputs.imageTag }} \
+                           containerRegistry=ghcr.io/${{ github.repository_owner }} \
+                           sqlAdminPassword='${{ secrets.SQL_ADMIN_PASSWORD }}' \
+                           jwtSigningKey='${{ secrets.JWT_SIGNING_KEY }}'
+
+      - name: Smoke test
+        uses: azure/cli@v2
+        with:
+          inlineScript: |
+            url=$(az deployment group show -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n shiptrack-${{ github.run_number }} --query properties.outputs.gatewayUrl.value -o tsv)
+            for i in $(seq 1 30); do
+              if curl -fsS "$url/api/status" | tee /dev/stderr | grep -q '"status":"Healthy"'; then echo "Healthy"; exit 0; fi
+              sleep 10
+            done
+            echo "Gateway did not report Healthy" && exit 1

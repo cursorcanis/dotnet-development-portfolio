@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>Shipment tracking: MongoDB event store, third-party geocoding/weather, SignalR live updates.</Description>
+    <UserSecretsId>shiptrack-tracking</UserSecretsId>
+    <!-- The minimal-API validation source generator walks MongoDB driver types and touches an obsolete member. -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.MongoDb" />
+    <PackageReference Include="MongoDB.Driver" />
+    <PackageReference Include="MongoDB.Driver.Core.Extensions.DiagnosticSources" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.ServiceDefaults\ShipTrack.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\ShipTrack.Messaging\ShipTrack.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShipTrack.Tracking.UnitTests" />
+  </ItemGroup>
+</Project>

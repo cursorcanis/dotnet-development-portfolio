@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Needs Docker: Testcontainers starts a throwaway SQL Server for the test run. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.MsSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\Orders\ShipTrack.Orders.Api\ShipTrack.Orders.Api.csproj" />
+  </ItemGroup>
+</Project>

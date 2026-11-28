@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\Notifications\ShipTrack.Notifications.Worker\ShipTrack.Notifications.Worker.csproj" />
+  </ItemGroup>
+</Project>

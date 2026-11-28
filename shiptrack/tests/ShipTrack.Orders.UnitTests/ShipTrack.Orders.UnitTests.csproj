@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\Orders\ShipTrack.Orders.Api\ShipTrack.Orders.Api.csproj" />
+  </ItemGroup>
+</Project>

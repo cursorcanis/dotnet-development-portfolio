@@ -1,0 +1,190 @@
+# Continuous integration for ShipTrack: build + test every layer, then build container images.
+# Images are pushed to GitHub Container Registry only from main (free for public repos).
+name: shiptrack-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["shiptrack/**", ".github/workflows/shiptrack-*.yml"]
+  pull_request:
+    paths: ["shiptrack/**", ".github/workflows/shiptrack-*.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shiptrack-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: shiptrack
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  backend:
+    name: .NET build & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: shiptrack/global.json
+      - name: Restore
+        run: dotnet restore ShipTrack.slnx
+      - name: Build (warnings as errors)
+        run: dotnet build ShipTrack.slnx --no-restore -c Release -warnaserror
+      - name: Unit tests
+        # Exit code 8 = "zero tests ran" for the integration project, which is filtered out here.
+        run: >
+          dotnet test --solution ShipTrack.slnx --no-build -c Release --
+          --filter-not-trait "Category=Integration" --ignore-exit-code 8
+          --report-xunit-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
+      - name: Integration tests (Testcontainers SQL Server)
+        # GitHub-hosted Ubuntu runners ship with Docker, so Testcontainers just works.
+        run: >
+          dotnet test --project tests/ShipTrack.Orders.IntegrationTests --no-build -c Release --
+          --report-xunit-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: shiptrack/TestResults
+
+  react:
+    name: React build & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shiptrack/web/react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: shiptrack/web/react/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  angular:
+    name: Angular build & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shiptrack/web/angular
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: shiptrack/web/angular/package-lock.json
+      - run: npm ci
+      - run: npx ng test --watch=false
+      - run: npx ng build --configuration production
+
+  iac:
+    name: Validate Bicep & manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bicep build (no Azure login needed)
+        # The .bicepparam reads secrets from the environment; throwaway values satisfy the length checks.
+        run: |
+          export SQL_ADMIN_PASSWORD="Ci-$(openssl rand -hex 16)"
+          export JWT_SIGNING_KEY="$(openssl rand -hex 32)"
+          az bicep install
+          az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
+          az bicep build-params --file deploy/azure/main.dev.bicepparam --stdout > /dev/null
+      - name: Kubernetes manifests render
+        run: cp deploy/k8s/secrets.env.example deploy/k8s/secrets.env && kubectl kustomize deploy/k8s > /dev/null
+      - name: docker compose config
+        run: cp .env.example .env && docker compose config --quiet
+
+  images:
+    name: Container images
+    needs: [backend, react, angular]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: identity
+            project: src/Services/Identity/ShipTrack.Identity.Api/ShipTrack.Identity.Api.csproj
+            assembly: ShipTrack.Identity.Api
+          - name: orders
+            project: src/Services/Orders/ShipTrack.Orders.Api/ShipTrack.Orders.Api.csproj
+            assembly: ShipTrack.Orders.Api
+          - name: tracking
+            project: src/Services/Tracking/ShipTrack.Tracking.Api/ShipTrack.Tracking.Api.csproj
+            assembly: ShipTrack.Tracking.Api
+          - name: notifications
+            project: src/Services/Notifications/ShipTrack.Notifications.Worker/ShipTrack.Notifications.Worker.csproj
+            assembly: ShipTrack.Notifications.Worker
+          - name: gateway
+            project: src/Gateway/ShipTrack.Gateway/ShipTrack.Gateway.csproj
+            assembly: ShipTrack.Gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build${{ github.ref == 'refs/heads/main' && ' & push' || '' }} ${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: shiptrack
+          file: shiptrack/deploy/docker/dotnet.Dockerfile
+          build-args: |
+            PROJECT=${{ matrix.project }}
+            ASSEMBLY=${{ matrix.assembly }}
+          push: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/shiptrack-${{ matrix.name }}:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/shiptrack-${{ matrix.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  web-images:
+    name: Frontend images
+    needs: [react, angular]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: [react, angular]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: shiptrack/web/${{ matrix.app }}
+          push: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/shiptrack-web-${{ matrix.app }}:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/shiptrack-web-${{ matrix.app }}:latest
+          cache-from: type=gha,scope=web-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=web-${{ matrix.app }}
