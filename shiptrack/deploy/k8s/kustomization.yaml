@@ -1,5 +1,6 @@
 # On-prem / any-cloud Kubernetes deployment (kind, k3s, AKS, EKS, GKE).
 #   kind create cluster --name shiptrack
+#   cp deploy/k8s/secrets.env.example deploy/k8s/secrets.env   # then edit the values
 #   kubectl apply -k deploy/k8s
 #   kubectl -n shiptrack port-forward svc/web-react 3000:80
 #
@@ -20,6 +21,13 @@ resources:
   - services.yaml
   - web.yaml
   - ingress.yaml
+
+secretGenerator:
+  - name: shiptrack-secrets
+    envs: [secrets.env]
+    options:
+      # Keep the fixed name the Deployments reference instead of a hashed one.
+      disableNameSuffixHash: true
 
 images:
   - name: shiptrack/identity

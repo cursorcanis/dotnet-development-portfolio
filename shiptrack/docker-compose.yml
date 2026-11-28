@@ -14,7 +14,7 @@ name: shiptrack
 x-dotnet-env: &dotnet-env
   ASPNETCORE_ENVIRONMENT: Development
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
-  Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-dev-only-signing-key-change-me-0123456789}
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:?copy .env.example to .env}
   ConnectionStrings__RabbitMq: amqp://shiptrack:shiptrack@rabbitmq:5672
 
 x-dotnet-health: &dotnet-health
@@ -30,7 +30,7 @@ services:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:-ShipTrack!Passw0rd}
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?copy .env.example to .env}
       MSSQL_PID: Developer
     ports: ["1433:1433"]
     volumes: [sqlserver-data:/var/opt/mssql]
@@ -95,8 +95,8 @@ services:
     environment:
       <<: *dotnet-env
       OTEL_SERVICE_NAME: identity
-      ConnectionStrings__IdentityDb: Server=sqlserver,1433;Database=ShipTrackIdentity;User Id=sa;Password=${SQL_SA_PASSWORD:-ShipTrack!Passw0rd};TrustServerCertificate=True
-      Seed__DemoPassword: ${DEMO_PASSWORD:-Passw0rd!}
+      ConnectionStrings__IdentityDb: Server=sqlserver,1433;Database=ShipTrackIdentity;User Id=sa;Password=${SQL_SA_PASSWORD:?copy .env.example to .env};TrustServerCertificate=True
+      Seed__DemoPassword: ${DEMO_PASSWORD:?copy .env.example to .env}
       GitHub__ClientId: ${GITHUB_CLIENT_ID:-}
       GitHub__ClientSecret: ${GITHUB_CLIENT_SECRET:-}
     ports: ["5101:8080"]
@@ -115,7 +115,7 @@ services:
     environment:
       <<: *dotnet-env
       OTEL_SERVICE_NAME: orders
-      ConnectionStrings__OrdersDb: Server=sqlserver,1433;Database=ShipTrackOrders;User Id=sa;Password=${SQL_SA_PASSWORD:-ShipTrack!Passw0rd};TrustServerCertificate=True
+      ConnectionStrings__OrdersDb: Server=sqlserver,1433;Database=ShipTrackOrders;User Id=sa;Password=${SQL_SA_PASSWORD:?copy .env.example to .env};TrustServerCertificate=True
       ConnectionStrings__Redis: redis:6379
     ports: ["5102:8080"]
     depends_on:

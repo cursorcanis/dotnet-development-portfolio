@@ -18,6 +18,7 @@ dist/
 # Secrets & local config
 .env
 !.env.example
+secrets.env
 appsettings.*.local.json
 
 # Editors / OS

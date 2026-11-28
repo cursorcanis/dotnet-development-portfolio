@@ -41,7 +41,7 @@ stages:
             displayName: Build
           - script: >
               dotnet test --solution ShipTrack.slnx --no-build -c $(buildConfiguration) --
-              --ignore-exit-code 8 --report-trx --results-directory $(Agent.TempDirectory)/TestResults
+              --ignore-exit-code 8 --report-xunit-trx --results-directory $(Agent.TempDirectory)/TestResults
             workingDirectory: $(workDir)
             displayName: Unit + integration tests (Docker available on Microsoft-hosted Ubuntu agents)
           - task: PublishTestResults@2

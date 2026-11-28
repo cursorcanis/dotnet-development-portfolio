@@ -43,12 +43,12 @@ jobs:
         run: >
           dotnet test --solution ShipTrack.slnx --no-build -c Release --
           --filter-not-trait "Category=Integration" --ignore-exit-code 8
-          --report-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
+          --report-xunit-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
       - name: Integration tests (Testcontainers SQL Server)
         # GitHub-hosted Ubuntu runners ship with Docker, so Testcontainers just works.
         run: >
           dotnet test --project tests/ShipTrack.Orders.IntegrationTests --no-build -c Release --
-          --report-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
+          --report-xunit-trx --results-directory ${{ github.workspace }}/shiptrack/TestResults
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,12 +97,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Bicep build (no Azure login needed)
+        # The .bicepparam reads secrets from the environment; throwaway values satisfy the length checks.
         run: |
+          export SQL_ADMIN_PASSWORD="Ci-$(openssl rand -hex 16)"
+          export JWT_SIGNING_KEY="$(openssl rand -hex 32)"
           az bicep install
           az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
           az bicep build-params --file deploy/azure/main.dev.bicepparam --stdout > /dev/null
       - name: Kubernetes manifests render
-        run: kubectl kustomize deploy/k8s > /dev/null
+        run: cp deploy/k8s/secrets.env.example deploy/k8s/secrets.env && kubectl kustomize deploy/k8s > /dev/null
       - name: docker compose config
         run: cp .env.example .env && docker compose config --quiet
 
